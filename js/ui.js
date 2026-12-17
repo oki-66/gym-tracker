@@ -19,7 +19,8 @@
   UI.uid = function () { return 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); };
   UI.state = function () { return root.Store.state; };
   UI.exMap = function () { return E.mapEx(UI.state().customEx); };
-  UI.settings = function () { var o = {}, s = UI.state().settings; for (var k in E.DEFAULTS) o[k] = s[k] !== undefined ? s[k] : E.DEFAULTS[k]; return o; };
+  var EXTRA = { restSec: 150, sound: 1 };
+  UI.settings = function () { var o = {}, s = UI.state().settings, k; for (k in E.DEFAULTS) o[k] = s[k] !== undefined ? s[k] : E.DEFAULTS[k]; for (k in EXTRA) o[k] = s[k] !== undefined ? s[k] : EXTRA[k]; return o; };
   UI.save = function () { root.Store.save(); };
   UI.TYPE = {
     push: { n: 'Push', t: 'Push', c: 'var(--push)' }, pull: { n: 'Pull', t: 'Pull', c: 'var(--pull)' }, legs: { n: 'Beine', t: 'Beine', c: 'var(--legs)' },
@@ -31,7 +32,7 @@
     home: '<circle cx="12" cy="5" r="2.5"/><path d="M5 10l7-1 7 1M9 10v11M15 10v11"/>',
     plus: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
     chart: '<path d="M4 18l5-6 4 3 7-9"/>', list: '<path d="M5 7h14M5 12h14M5 17h9"/>',
-    back: '<path d="M15 5l-7 7 7 7"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>'
+    back: '<path d="M15 5l-7 7 7 7"/>', up: '<path d="M6 15l6-6 6 6"/>', down: '<path d="M6 9l6 6 6-6"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>'
   };
   UI.icon = function (n, sz, sw) { return '<svg width="' + (sz || 24) + '" height="' + (sz || 24) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (sw || 1.8) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[n] + '</svg>'; };
 
@@ -175,7 +176,7 @@
     h += '</div></section>';
     // Wochenziele
     var w = rec.week;
-    h += '<div class="chips"><span class="pill"><span class="dot" style="background:var(--push)"></span>Kraft ' + w.k7 + '/' + w.G + '</span><span class="pill"><span class="dot" style="background:var(--run)"></span>Lauf ' + w.r7 + (w.R ? '/' + w.R : '') + '</span><span class="pill"><span class="dot" style="background:var(--boulder)"></span>Bouldern ' + w.b7 + '</span><span class="small mut" style="align-self:center">letzte 7 Tage</span></div>';
+    h += '<div class="chips"><span class="pill"><span class="dot" style="background:var(--push)"></span>Kraft ' + w.k7 + '/' + w.G + '</span><span class="pill"><span class="dot" style="background:var(--run)"></span>Lauf ' + w.r7 + (w.R ? '/' + w.R : '') + '</span><span class="pill"><span class="dot" style="background:var(--boulder)"></span>Bouldern ' + w.b7 + '</span>' + (function () { var m = 0, lim = now - 7 * 864e5; S.sessions.forEach(function (x) { if (E.tsOf(x) >= lim && E.tsOf(x) <= now) m += UI.timeSum(x); }); return m > 0 ? '<span class="pill"><span class="dot" style="background:var(--mut)"></span>Zeit ' + UI.fmtMin(m) + '</span>' : ''; })() + '<span class="small mut" style="align-self:center">letzte 7 Tage</span></div>';
     // Körperkarte
     var ms = E.muscleStats(S.sessions, now, ex, V.win), miss = [], done = [];
     D.MUSCLES.forEach(function (m) {
@@ -295,7 +296,7 @@
     var ex = UI.exMap(), body = '';
     if (s.type === 'kraft') {
       (s.exercises || []).forEach(function (e) {
-        var d = ex[e.ex]; body += '<div style="padding:10px 0;border-top:1px solid var(--s3)"><div style="font-weight:600">' + esc(d ? d.n : e.ex) + '</div><div class="small mut" style="margin-top:3px;line-height:1.5">' + (e.sets || []).map(setTxt).join(' · ') + '</div>' + (e.note ? '<div class="hint" style="margin-top:4px">' + esc(e.note) + '</div>' : '') + '</div>';
+        var d = ex[e.ex]; body += '<div style="padding:10px 0;border-top:1px solid var(--s3)"><div style="font-weight:600">' + esc(d ? d.n : e.ex) + (e.sec ? ' <span class="small mut" style="font-weight:400">· ' + UI.fmtMin(e.sec / 60) + '</span>' : '') + '</div><div class="small mut" style="margin-top:3px;line-height:1.5">' + (e.sets || []).map(setTxt).join(' · ') + '</div>' + (e.note ? '<div class="hint" style="margin-top:4px">' + esc(e.note) + '</div>' : '') + '</div>';
       });
       (s.cardio || []).forEach(function (c) { body += '<div style="padding:10px 0;border-top:1px solid var(--s3)"><div style="font-weight:600">' + (c.kind === 'stepmaster' ? 'Stepmaster' : 'Cardio') + '</div><div class="small mut">' + (c.min || '?') + ' min' + (c.kcal ? ' · ' + c.kcal + ' kcal' : '') + (c.maxHr ? ' · max. Puls ' + c.maxHr : '') + '</div></div>'; });
     } else if (s.type === 'run') {
@@ -303,7 +304,7 @@
     } else {
       var r = s.routes || {}; body = '<div class="stats"><div class="stat"><span>Dauer</span><b>' + (s.min || 0) + ' min</b></div><div class="stat"><span>Belastung</span><b>' + (s.rpe || '–') + '/10</b></div><div class="stat"><span>Halle</span><b style="font-size:15px">' + esc(s.hall || '–') + '</b></div></div><p class="mut" style="margin:0">' + (Object.keys(r).length ? Object.keys(r).map(function (g) { return g + ': ' + r[g] + '×'; }).join(' · ') : 'Keine Routen erfasst') + '</p>';
     }
-    UI.openSheet('<div><div class="lbl">' + UI.fdateY(s.date) + (s.approx ? ' (Datum geschätzt)' : '') + '</div><h2 style="font-size:24px;margin-top:4px">' + esc(sessionTitle(s)) + '</h2></div>' + body + (s.note ? '<div class="hint">' + esc(s.note) + '</div>' : '') +
+    UI.openSheet('<div><div class="lbl">' + UI.fdateY(s.date) + (s.approx ? ' (Datum geschätzt)' : '') + '</div><h2 style="font-size:24px;margin-top:4px">' + esc(sessionTitle(s)) + '</h2>' + (s.type === 'kraft' && s.dur ? '<div class="sub">Dauer ' + UI.fmtMin(s.dur) + '</div>' : '') + '</div>' + body + (s.note ? '<div class="hint">' + esc(s.note) + '</div>' : '') +
       '<div class="grid2"><button class="btn" data-act="editSession" data-id="' + esc(s.id) + '">Bearbeiten</button><button class="btn danger" data-act="delSession" data-id="' + esc(s.id) + '">Löschen</button></div><button class="btn block" data-act="closeSheet">Schließen</button>');
   };
   UI.dur = function (sec) { sec = Math.round(sec || 0); var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60; return (h ? h + ':' + pad(m) : m) + ':' + pad(s); };
@@ -314,8 +315,8 @@
 
   /* ---------- EINSTELLUNGEN & BACKUP ---------- */
   UI.acts.settings = function () { renderSettings(); };
-  function stepper(key, val, min, max, step) {
-    return '<div class="stepper"><button data-act="step" data-k="' + key + '" data-d="-' + (step || 1) + '" data-min="' + min + '" data-max="' + max + '" aria-label="weniger">−</button><output>' + val + '</output><button data-act="step" data-k="' + key + '" data-d="' + (step || 1) + '" data-min="' + min + '" data-max="' + max + '" aria-label="mehr">+</button></div>';
+  function stepper(key, val, min, max, step, fmt) {
+    return '<div class="stepper"><button data-act="step" data-k="' + key + '" data-d="-' + (step || 1) + '" data-min="' + min + '" data-max="' + max + '" aria-label="weniger">−</button><output' + (fmt ? ' style="min-width:52px"' : '') + '>' + (fmt ? fmt(val) : val) + '</output><button data-act="step" data-k="' + key + '" data-d="' + (step || 1) + '" data-min="' + min + '" data-max="' + max + '" aria-label="mehr">+</button></div>';
   }
   function renderSettings(info) {
     var st = UI.settings(), S = UI.state(), lb = S.lastBackup;
@@ -325,6 +326,8 @@
     h += '<div class="row between"><div><b>Läufe pro Woche</b><div class="small mut">0 = keine Lauf-Empfehlung</div></div>' + stepper('runPerWeek', st.runPerWeek, 0, 6) + '</div>';
     h += '<div class="row between"><div><b>Bouldern pro Woche</b><div class="small mut">nur Zähler, keine Empfehlung</div></div>' + stepper('boulderPerWeek', st.boulderPerWeek, 0, 4) + '</div>';
     h += '<div class="row between"><div><b>Beintraining alle … Tage</b><div class="small mut">bestimmt, wie früh Beine fällig werden</div></div>' + stepper('legDays', st.legDays, 4, 21) + '</div>';
+    h += '<div class="row between"><div><b>Pause zwischen Sätzen</b><div class="small mut">Signal, wenn die Zeit um ist</div></div>' + stepper('restSec', st.restSec, 30, 600, 15, UI.mmss) + '</div>';
+    h += '<div class="row between"><div><b>Signalton</b><div class="small mut">Ton und Vibration (iPhone: nur Ton)</div></div><button class="chip' + (st.sound === 0 ? '' : ' on') + '" data-act="soundTog" aria-pressed="' + (st.sound !== 0) + '">' + (st.sound === 0 ? 'Aus' : 'An') + '</button></div>';
     h += '<div class="hr"></div><div class="lbl">Backup</div><p class="small mut" style="margin:0">Alle Daten liegen nur auf diesem Gerät. ' + (lb ? 'Letzte Sicherung: ' + UI.fdateY(E.ymd(new Date(lb))) + '.' : 'Noch keine Sicherung erstellt.') + '</p>';
     h += '<div class="grid2"><button class="btn" data-act="exportData">Exportieren</button><label class="btn" style="cursor:pointer">Importieren<input type="file" accept="application/json,.json" data-in="importFile" style="display:none"></label></div>';
     h += '<button class="btn block" data-act="persist">Speicher vor dem Löschen schützen</button><div class="small mut" id="storinfo">' + (info || '') + '</div>';

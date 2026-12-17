@@ -36,8 +36,9 @@
   }
 
   function startDraft(type, date) {
+    UI.timerStop();
     var split = type === 'push' || type === 'pull' || type === 'legs' ? type : null;
-    L = { editId: null, type: type === 'push' || type === 'pull' || type === 'legs' || type === 'free' ? 'kraft' : type, split: split || (type === 'free' ? 'free' : null), date: date || UI.today(), exercises: [], cardio: [], note: '', km: '', h: '', m: '', s: '', kind: 'locker', hr: '', min: '', hall: '', rpe: 6, routes: {}, t0: Date.now() };
+    L = { editId: null, type: type === 'push' || type === 'pull' || type === 'legs' || type === 'free' ? 'kraft' : type, split: split || (type === 'free' ? 'free' : null), date: date || UI.today(), exercises: [], cardio: [], note: '', km: '', h: '', m: '', s: '', kind: 'locker', hr: '', min: '', hall: '', rpe: 6, routes: {}, t0: Date.now(), startTs: Date.now(), durMin: '' };
     if (L.type === 'kraft' && split) L.exercises = prefillStrength(split);
     persistDraft();
   }
@@ -71,6 +72,7 @@
     if (L.type === 'kraft') h += strengthEditor(ex);
     else if (L.type === 'run') h += runEditor();
     else h += boulderEditor();
+    if (L.type === 'kraft') { var auto = L.editId ? '' : UI.calcTimes(L).total; h += '<label class="field">Dauer des Trainings (Min)<input class="inp" id="durinp" inputmode="numeric" data-in="ldur" value="' + esc(L.durMin) + '" placeholder="' + (auto > 0 ? Math.max(1, Math.round(auto / 60)) : '–') + '"></label><div class="small mut" style="margin-top:-8px">' + (L.editId ? 'Leer lassen, um die gespeicherte Dauer zu behalten.' : 'Wird aus den eingetragenen Sätzen gemessen. Du kannst den Wert überschreiben.') + '</div>'; }
     h += '<label class="field">Notiz<textarea class="inp" data-in="lnote" rows="2" placeholder="optional">' + esc(L.note) + '</textarea></label>';
     h += '<button class="btn primary block" data-act="logSave">Speichern</button>';
     return h + '</div>';
@@ -82,7 +84,7 @@
       var d = ex[e.ex]; if (!d) return;
       var ser = E.exerciseSeries(S.sessions.filter(function (s) { return s.id !== L.editId; }), e.ex), sug = E.suggestNext(ser, d.step), last = ser[ser.length - 1];
       var hint = last ? 'Zuletzt ' + UI.fdate(last.date) + ': ' + UI.fmt(last.workKg, 2) + ' kg × ' + last.reps.join('/') + (sug && sug.up ? ' → heute ' + UI.fmt(sug.kg, 2) + ' kg probieren' : '') : 'Noch keine Daten';
-      h += '<section class="exc"><div class="exh"><div><h3>' + esc(d.n) + '</h3><div class="hint">' + esc(hint) + '</div></div><button class="icon-btn" style="width:40px;height:40px;margin:-6px -6px 0 0" data-act="exMenu" data-e="' + ei + '" aria-label="Übung entfernen">' + UI.icon('x', 20) + '</button></div>';
+      h += '<section class="exc"><div class="exh"><div><h3>' + esc(d.n) + '</h3><div class="hint">' + esc(hint) + '</div></div><div class="row" style="gap:0;margin:-6px -6px 0 0;flex:none"><button class="icon-btn" style="width:40px;height:40px;opacity:' + (ei === 0 ? '.3' : '1') + '"' + (ei === 0 ? ' disabled' : '') + ' data-act="moveEx" data-e="' + ei + '" data-d="-1" aria-label="Übung nach oben">' + UI.icon('up', 20) + '</button><button class="icon-btn" style="width:40px;height:40px;opacity:' + (ei === L.exercises.length - 1 ? '.3' : '1') + '"' + (ei === L.exercises.length - 1 ? ' disabled' : '') + ' data-act="moveEx" data-e="' + ei + '" data-d="1" aria-label="Übung nach unten">' + UI.icon('down', 20) + '</button><button class="icon-btn" style="width:40px;height:40px" data-act="exMenu" data-e="' + ei + '" aria-label="Übung entfernen">' + UI.icon('x', 20) + '</button></div></div>';
       h += '<div class="heads' + (e.lr ? ' lr' : '') + '"><span>#</span><span>KG</span>' + (e.lr ? '<span>L</span><span>R</span>' : '<span>WDH</span>') + '<span></span></div>';
       e.sets.forEach(function (s, si) {
         function inp(f, ph, mode) { return '<input class="inp" inputmode="' + (mode || 'decimal') + '" data-in="set" data-e="' + ei + '" data-s="' + si + '" data-f="' + f + '" value="' + esc(s[f]) + '" placeholder="' + esc(ph) + '">'; }
@@ -124,7 +126,22 @@
   UI.ins.ldate = function (el) { L.date = el.value || UI.today(); persistDraft(); };
   UI.ins.lnote = function (el) { L.note = el.value; persistDraft(); };
   UI.ins.exnote = function (el) { ev(el).note = el.value; persistDraft(); };
-  UI.ins.set = function (el) { ev(el).sets[+el.dataset.s][el.dataset.f] = el.value; persistDraft(); };
+  UI.ins.set = function (el) {
+    var st = ev(el).sets[+el.dataset.s], f = el.dataset.f;
+    function has() { return !!(UI.num(st.reps) || UI.num(st.l) || UI.num(st.r)); }
+    var had = has(); st[f] = el.value;
+    if (f !== 'kg') {
+      if (!had && has()) { st.ts = Date.now(); UI.timerStart(); durHint(); }
+      else if (had && !has()) { delete st.ts; durHint(); }
+    }
+    persistDraft();
+  };
+  function durHint() { var el = document.getElementById('durinp'); if (el && !L.editId) { var t = UI.calcTimes(L).total; el.placeholder = t > 0 ? String(Math.max(1, Math.round(t / 60))) : '–'; } }
+  UI.ins.ldur = function (el) { L.durMin = el.value; persistDraft(); };
+  UI.acts.moveEx = function (el) {
+    var i = +el.dataset.e, j = i + +el.dataset.d; if (j < 0 || j >= L.exercises.length) return;
+    var t = L.exercises[i]; L.exercises[i] = L.exercises[j]; L.exercises[j] = t; persistDraft(); UI.render();
+  };
   UI.ins.lf = function (el) {
     L[el.dataset.f] = el.value; persistDraft();
     var p = document.getElementById('pacev'); if (p) { var km = UI.num(L.km), sec = UI.num(L.h) * 3600 + UI.num(L.m) * 60 + UI.num(L.s); p.textContent = (km > 0 && sec > 0 ? UI.pace({ km: km, sec: sec }) : '–') + ' /km'; }
@@ -147,7 +164,7 @@
   UI.acts.logCancel = function () {
     var dirty = L && (L.exercises.length || L.km || L.min || L.m);
     if (dirty && !confirm('Entwurf verwerfen?')) return;
-    L = null; UI.state().draft = null; UI.save(); UI.render();
+    UI.timerStop(); L = null; UI.state().draft = null; UI.save(); UI.render();
   };
 
   /* ---------- Übungsauswahl ---------- */
@@ -194,6 +211,7 @@
     if (L.note.trim()) s.note = L.note.trim();
     if (L.date === UI.today()) { var nw = new Date(); s.time = (nw.getHours() < 10 ? '0' : '') + nw.getHours() + ':' + (nw.getMinutes() < 10 ? '0' : '') + nw.getMinutes(); }
     if (L.type === 'kraft') {
+      var tm = UI.calcTimes(L);
       s.split = L.split || 'free'; s.title = UI.TYPE[s.split] ? UI.TYPE[s.split].n : 'Kraft'; s.exercises = [];
       L.exercises.forEach(function (e) {
         var sets = [];
@@ -202,8 +220,9 @@
           if (e.lr) { var l = Math.round(UI.num(x.l)), r = Math.round(UI.num(x.r)); if (l > 0 || r > 0) { var o = { kg: kg, reps: Math.max(l, r), l: l, r: r }; if (x.w) o.w = 1; sets.push(o); } }
           else { var reps = Math.round(UI.num(x.reps)); if (reps > 0) { var o2 = { kg: kg, reps: reps }; if (x.w) o2.w = 1; sets.push(o2); } }
         });
-        if (sets.length) { var eo = { ex: e.ex, sets: sets }; if (e.note && e.note.trim()) eo.note = e.note.trim(); s.exercises.push(eo); }
+        if (sets.length) { var eo = { ex: e.ex, sets: sets }; if (e.note && e.note.trim()) eo.note = e.note.trim(); var sec = !L.editId && tm.per[e.ex] ? Math.round(tm.per[e.ex]) : (e.sec || 0); if (sec > 0) eo.sec = sec; s.exercises.push(eo); }
       });
+      var dm = Math.round(UI.num(L.durMin)); if (dm > 0) s.dur = dm; else if (!L.editId && tm.total > 0) s.dur = Math.max(1, Math.round(tm.total / 60)); else if (L.oldDur) s.dur = L.oldDur;
       var sm = L.cardio.filter(function (c) { return c.kind === 'stepmaster' && UI.num(c.min) > 0; })[0];
       if (sm) s.cardio = [{ kind: 'stepmaster', min: UI.num(sm.min), kcal: numOrNull(sm.kcal) || undefined }];
       if (!s.exercises.length && !s.cardio) { UI.toast('Trage mindestens einen Satz mit Wiederholungen ein'); return; }
@@ -216,20 +235,20 @@
     }
     var i = -1; S.sessions.forEach(function (x, k) { if (x.id === s.id) i = k; });
     if (i >= 0) S.sessions[i] = s; else S.sessions.push(s);
-    L = null; S.draft = null; UI.save(); UI.toast('Gespeichert'); UI.V.tab = 'home'; UI.go('home');
+    UI.timerStop(); L = null; S.draft = null; UI.save(); UI.toast('Gespeichert'); UI.V.tab = 'home'; UI.go('home');
   };
 
   /* ---------- Bearbeiten ---------- */
   UI.acts.editSession = function (el) {
     var S = UI.state(), s = S.sessions.filter(function (x) { return x.id === el.dataset.id; })[0]; if (!s) return;
     var ex = UI.exMap();
-    L = { editId: s.id, type: s.type, split: s.split || null, date: s.date, exercises: [], cardio: [], note: s.note || '', km: '', h: '', m: '', s: '', kind: s.kind || 'locker', hr: s.hr || '', min: s.min || '', hall: s.hall || '', rpe: s.rpe || 6, routes: JSON.parse(JSON.stringify(s.routes || {})), t0: Date.now() };
+    L = { editId: s.id, type: s.type, split: s.split || null, date: s.date, exercises: [], cardio: [], note: s.note || '', km: '', h: '', m: '', s: '', kind: s.kind || 'locker', hr: s.hr || '', min: s.min || '', hall: s.hall || '', rpe: s.rpe || 6, routes: JSON.parse(JSON.stringify(s.routes || {})), t0: Date.now(), durMin: '', oldDur: s.dur || 0 };
     if (s.type === 'run') { L.km = String(s.km).replace('.', ','); var sec = s.sec || 0; L.h = sec >= 3600 ? Math.floor(sec / 3600) : ''; L.m = Math.floor(sec % 3600 / 60); L.s = sec % 60; }
     if (s.type === 'kraft') {
       (s.exercises || []).forEach(function (e) {
         if (!ex[e.ex]) return;
         var lr = (e.sets || []).some(function (x) { return x.l != null; });
-        L.exercises.push({ ex: e.ex, lr: lr, note: e.note || '', sets: (e.sets || []).map(function (x) { return { kg: String(x.kg).replace('.', ','), reps: lr ? '' : String(x.reps), l: x.l != null ? String(x.l) : '', r: x.r != null ? String(x.r) : '', w: !!x.w, ph: x.reps }; }) });
+        L.exercises.push({ ex: e.ex, lr: lr, note: e.note || '', sec: e.sec || 0, sets: (e.sets || []).map(function (x) { return { kg: String(x.kg).replace('.', ','), reps: lr ? '' : String(x.reps), l: x.l != null ? String(x.l) : '', r: x.r != null ? String(x.r) : '', w: !!x.w, ph: x.reps }; }) });
       });
       (s.cardio || []).forEach(function (c) { L.cardio.push({ kind: c.kind, min: c.min || '', kcal: c.kcal || '' }); });
     }

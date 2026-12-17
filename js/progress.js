@@ -2,13 +2,13 @@
 (function (root) {
   'use strict';
   var D = root.GymData, E = root.Engine, UI = root.UI, esc = UI.esc, DAY = 864e5;
-  var P = UI.P = { seg: 'mu', ex: null, metric: 'workKg', range: 180, mmetric: 'sets', mweeks: 12, ewin: 90 };
+  var P = UI.P = { seg: 'mu', ex: null, metric: 'workKg', range: 180, mmetric: 'sets', mweeks: 12, ewin: 90, zweeks: 12 };
   var GCOL = { push: '#FF7A45', pull: '#5B9DFF', legs: '#F2554F', core: '#A4A9B1' };
 
   UI.views.progress = function () {
     var h = '<div class="top"><div><h1>Fortschritt</h1></div><button class="icon-btn" data-act="settings" aria-label="Einstellungen">' + UI.icon('gear') + '</button></div><div class="stack">';
-    h += '<div class="seg" role="group" aria-label="Bereich">' + [['ex', 'Übungen'], ['mu', 'Muskeln'], ['en', 'Ausdauer']].map(function (x) { return '<button class="' + (P.seg === x[0] ? 'on' : '') + '" data-act="pseg" data-v="' + x[0] + '" aria-pressed="' + (P.seg === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div>';
-    h += P.seg === 'ex' ? exView() : P.seg === 'mu' ? muView() : enView();
+    h += '<div class="seg" role="group" aria-label="Bereich">' + [['ex', 'Übungen'], ['mu', 'Muskeln'], ['en', 'Ausdauer'], ['ti', 'Zeit']].map(function (x) { return '<button class="' + (P.seg === x[0] ? 'on' : '') + '" data-act="pseg" data-v="' + x[0] + '" aria-pressed="' + (P.seg === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div>';
+    h += P.seg === 'ex' ? exView() : P.seg === 'mu' ? muView() : P.seg === 'ti' ? tiView() : enView();
     return h + '</div>';
   };
   UI.acts.pseg = function (el) { P.seg = el.dataset.v; UI.render(); };
@@ -82,6 +82,42 @@
         '<div style="margin:-6px 0 8px">' + UI.spark(r.wk.slice(-12), 140, 22) + '</div>';
     }).join('') + '</section>';
     h += '<div class="small mut">Kraft-Trend: Veränderung des geschätzten Maximums (e1RM) der Übungen für diese Muskelgruppe im Zeitraum. Gerätewechsel können ihn verfälschen. Tippe eine Zeile an für Details und Übungen.</div>';
+    return h;
+  }
+
+
+  /* ---------- Zeit ---------- */
+  function tiView() {
+    var S = UI.state(), ex = UI.exMap(), now = Date.now(), W = P.zweeks, C = UI.TIMECATS, DAYMS = 864e5;
+    var w0 = E.weekStart(now), starts = [], i;
+    for (i = W - 1; i >= 0; i--) { var d = new Date(w0); d.setDate(d.getDate() - 7 * i); starts.push(d.getTime()); }
+    var ser = {}; C.forEach(function (c) { ser[c[0]] = starts.map(function () { return 0; }); });
+    var tot = 0, sessions = 0, from = starts[0], perEx = {};
+    S.sessions.forEach(function (s) {
+      var t = E.tsOf(s); if (t > now || t < from) return;
+      var o = UI.timeOf(s), any = false, idx = Math.floor((E.weekStart(t) - starts[0]) / (7 * DAYMS) + .01);
+      for (var k in o) { if (idx >= 0 && idx < W) ser[k][idx] += o[k]; tot += o[k]; any = true; }
+      if (any) sessions++;
+      if (s.type === 'kraft') (s.exercises || []).forEach(function (e) { if (e.sec > 0) { var q = perEx[e.ex] = perEx[e.ex] || { sec: 0, n: 0 }; q.sec += e.sec; q.n++; } });
+    });
+    var h = chips('zweeks', [[4, '4 Wo.'], [12, '12 Wo.'], [26, '26 Wo.']]);
+    if (tot <= 0) return h + '<div class="card mut">Noch keine Zeiten erfasst. Beim Krafttraining wird die Dauer ab jetzt automatisch aus den eingetragenen Sätzen gemessen. Läufe und Bouldern zählen mit ihrer eingetragenen Dauer.</div>';
+    var labels = starts.map(function (t, k) { return (k % Math.ceil(W / 6) === 0) ? UI.dmy(t).slice(0, 5) : ''; });
+    var wk = starts.map(function (_, k) { return C.reduce(function (a, c) { return a + ser[c[0]][k]; }, 0); }), peak = Math.max.apply(null, wk);
+    h += '<div class="stats"><div class="stat"><span>Gesamt</span><b>' + UI.fmtMin(tot) + '</b></div><div class="stat"><span>Ø pro Woche</span><b>' + UI.fmtMin(tot / W) + '</b></div><div class="stat"><span>Einheiten</span><b>' + sessions + '</b></div></div>';
+    var used = C.filter(function (c) { return ser[c[0]].some(function (v) { return v > 0; }); });
+    h += '<section class="card"><div class="row between" style="margin-bottom:8px"><h3>Sportzeit pro Woche</h3><span class="small mut">Spitze ' + UI.fmtMin(peak) + '</span></div>' + UI.stacked(used.map(function (c) { return ser[c[0]]; }), used.map(function (c) { return c[2]; }), { labels: labels, label: 'Sportzeit pro Woche nach Art' }) +
+      '<div class="legend" style="margin-top:8px">' + used.map(function (c) { return '<span><span class="sw" style="background:' + c[2] + '"></span> ' + c[1] + '</span>'; }).join('') + '</div></section>';
+    h += '<section class="card" style="padding:6px 16px"><div class="lbl" style="padding:10px 0 2px">Nach Art</div>' + used.map(function (c) {
+      var m = ser[c[0]].reduce(function (a, b) { return a + b; }, 0);
+      return '<div class="row between" style="padding:10px 0;border-top:1px solid var(--s3)"><span class="row"><span class="dot" style="background:' + c[2] + '"></span>' + c[1] + '</span><span><b>' + UI.fmtMin(m) + '</b> <span class="small mut">· ' + Math.round(m / tot * 100) + ' %</span></span></div>';
+    }).join('') + '</section>';
+    var ids = Object.keys(perEx).sort(function (a, b) { return perEx[b].sec - perEx[a].sec; }).slice(0, 15);
+    if (ids.length) h += '<section class="card" style="padding:6px 16px"><div class="lbl" style="padding:10px 0 2px">Zeit pro Übung (gemessen)</div>' + ids.map(function (id) {
+      var q = perEx[id], d = ex[id];
+      return '<div class="row between" style="padding:10px 0;border-top:1px solid var(--s3);gap:10px"><div style="min-width:0"><div style="font-weight:600">' + esc(d ? d.n : id) + '</div><div class="small mut">Ø ' + UI.fmtMin(q.sec / q.n / 60) + ' pro Einheit · ' + q.n + '×</div></div><b style="flex:none">' + UI.fmtMin(q.sec / 60) + '</b></div>';
+    }).join('') + '</section>';
+    h += '<div class="small mut">Die Zeit pro Übung ist die Zeit zwischen deinen eingetragenen Sätzen, inklusive Pausen und Gerätewechsel. Pausen über 8 Minuten werden gekürzt. Ältere, importierte Einheiten haben keine Zeitdaten.</div>';
     return h;
   }
 

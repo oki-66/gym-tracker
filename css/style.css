@@ -146,3 +146,19 @@ textarea.inp{height:auto;min-height:64px;padding:10px 12px;text-align:left;font-
 .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 @media (min-width:700px){#app{padding-top:34px}}
 .sheet .stat{background:var(--s2)}
+
+/* Pausen-Stoppuhr */
+.timerbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 70px);width:calc(100% - 24px);max-width:536px;background:#23272D;border:1px solid var(--s3);border-radius:16px;padding:10px 12px 12px 16px;display:grid;grid-template-columns:1fr 44px;grid-template-areas:"l x" "b b";gap:6px 8px;align-items:center;z-index:30;box-shadow:0 6px 24px rgba(0,0,0,.45)}
+.timerbar[hidden]{display:none}
+.timerbar .tb-l{grid-area:l;display:flex;align-items:baseline;gap:10px;min-width:0}
+.timerbar .tb-lbl{font-size:12px;font-weight:700;letter-spacing:.9px;text-transform:uppercase;color:var(--mut)}
+.timerbar b{font-family:var(--disp);font-size:28px;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+.timerbar .tb-of{font-size:13px;color:var(--mut)}
+.timerbar .tb-bar{grid-area:b;height:6px;border-radius:3px;background:var(--s3);overflow:hidden}
+.timerbar .tb-bar i{display:block;height:100%;width:0;background:var(--ac);border-radius:3px}
+.timerbar .tb-x{grid-area:x;width:44px;height:44px;border-radius:12px;color:var(--mut);font-size:18px}
+.timerbar.go{background:#17382A;border-color:#2E7A55}
+.timerbar.go .tb-lbl,.timerbar.go .tb-of{color:#8FE0B4}
+.timerbar.go .tb-bar i{background:#4CCB7A}
+.timerbar.go b{color:#C9F5DB}
+body.timer-on #app{padding-bottom:calc(env(safe-area-inset-bottom) + 170px)}

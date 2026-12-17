@@ -33,6 +33,7 @@
   root.Store.load().then(function () {
     UI.V.tab = (location.hash.replace('#/', '') || 'home'); if (!UI.views[UI.V.tab]) UI.V.tab = 'home';
     UI.render();
+    if (UI.timerResume) UI.timerResume();
     root.Store.persist && root.Store.persist();
   }).catch(function (err) {
     document.getElementById('app').innerHTML = '<div class="card"><h2>Fehler beim Laden</h2><p class="mut">' + UI.esc(err && err.message) + '</p></div>';

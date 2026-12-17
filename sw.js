@@ -1,7 +1,7 @@
 /* Offline-Cache. Bei jeder Änderung an den Dateien VERSION erhöhen. */
-const VERSION = 'gym-v2';
+const VERSION = 'gym-v3';
 const ASSETS = ['./', 'index.html', 'manifest.webmanifest', 'css/style.css', 'js/exercises.js', 'js/engine.js', 'js/seed.js',
-  'js/store.js', 'js/ui.js', 'js/log.js', 'js/progress.js', 'js/app.js', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
+  'js/store.js', 'js/ui.js', 'js/time.js', 'js/log.js', 'js/progress.js', 'js/app.js', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
